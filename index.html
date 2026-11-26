@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B2 單字挖空闖關</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+    background:linear-gradient(135deg,#dbeafe,#fce7f3);color:#1f2937;display:flex;justify-content:center;padding:16px}
+  .wrap{width:100%;max-width:760px}
+  h1{text-align:center;margin:8px 0 14px;font-size:1.6rem}
+  .card{background:#fff;border-radius:18px;padding:22px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+  .hidden{display:none!important}
+  .status{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-weight:700;margin-bottom:8px}
+  .bar{height:14px;background:#e5e7eb;border-radius:999px;overflow:hidden;margin-bottom:18px}
+  .bar>div{height:100%;width:0;background:linear-gradient(90deg,#34d399,#3b82f6);transition:width .4s}
+  .sentence{font-size:1.25rem;line-height:1.8;margin:6px 0 18px;font-family:Georgia,"Times New Roman",serif}
+  .blank{display:inline-block;min-width:110px;border-bottom:3px solid #3b82f6;text-align:center;color:#3b82f6;font-weight:700}
+  .blank.ok{color:#059669;border-color:#059669}
+  .blank.bad{color:#dc2626;border-color:#dc2626}
+  .opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:560px){.opts{grid-template-columns:1fr}}
+  .opt{font-size:1.1rem;padding:14px;border:2px solid #cbd5e1;border-radius:12px;background:#f8fafc;cursor:pointer;
+    text-align:left;transition:.15s;font-family:inherit}
+  .opt:hover:not(:disabled){border-color:#3b82f6;background:#eff6ff;transform:translateY(-2px)}
+  .opt:disabled{cursor:default}
+  .opt.correct{background:#d1fae5;border-color:#059669}
+  .opt.wrong{background:#fee2e2;border-color:#dc2626;animation:shake .4s}
+  @keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+  .fb{margin-top:16px;padding:12px 14px;border-radius:12px;line-height:1.7}
+  .fb.ok{background:#ecfdf5;color:#065f46}
+  .fb.bad{background:#fef2f2;color:#991b1b}
+  .fb .en{font-family:Georgia,serif;color:#374151;margin-top:6px}
+  button.main{margin-top:16px;padding:12px 28px;font-size:1.05rem;font-weight:700;border:0;border-radius:999px;
+    background:#3b82f6;color:#fff;cursor:pointer;font-family:inherit}
+  button.main:hover{background:#2563eb}
+  .center{text-align:center}
+  .modes label{display:block;text-align:left;margin:10px auto;max-width:520px;padding:12px 14px;border:2px solid #cbd5e1;
+    border-radius:12px;cursor:pointer}
+  .modes input{margin-right:8px}
+  .modes label:has(input:checked){border-color:#3b82f6;background:#eff6ff}
+  ul.rules{text-align:left;max-width:520px;margin:10px auto;line-height:1.8}
+  #fx{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:50}
+  .big{font-size:2.4rem;margin:0}
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<div class="wrap">
+  <h1>📚 B2 單字挖空闖關</h1>
+
+  <!-- 開始畫面 -->
+  <div class="card center" id="start">
+    <h2>歡迎挑戰！</h2>
+    <ul class="rules">
+      <li>每題有一個挖空的單字，從 4 個選項中選出最適合的。</li>
+      <li>答對會放煙火 🎆。</li>
+      <li>答錯要再多答對 <b>2 題</b>才能過關。</li>
+      <li>題庫共 100 題，快捷鍵：按 1～4 選答案，Enter 下一題。</li>
+    </ul>
+    <div class="modes">
+      <label><input type="radio" name="mode" value="acc" checked>
+        <b>累積模式</b>：累積答對 20 題過關，每答錯 1 題，過關門檻 +2 題。</label>
+      <label><input type="radio" name="mode" value="strict">
+        <b>連續模式</b>：必須「連續」答對 20 題，答錯就從 0 重新計算。</label>
+    </div>
+    <button class="main" id="btnStart">開始遊戲</button>
+  </div>
+
+  <!-- 遊戲畫面 -->
+  <div class="card hidden" id="game">
+    <div class="status">
+      <span id="stLeft"></span><span id="stRight"></span>
+    </div>
+    <div class="bar"><div id="bar"></div></div>
+    <div class="sentence" id="sentence"></div>
+    <div class="opts" id="opts"></div>
+    <div id="fb" class="fb hidden"></div>
+    <div class="center"><button class="main hidden" id="btnNext">下一題 ➜</button></div>
+  </div>
+
+  <!-- 過關畫面 -->
+  <div class="card center hidden" id="win">
+    <p class="big">🎉 恭喜過關！🎉</p>
+    <p id="winInfo" style="font-size:1.15rem;line-height:1.8"></p>
+    <button class="main" id="btnAgain">再玩一次</button>
+  </div>
+</div>
+
+<script>
+/* 題庫：[含 ___ 的例句, 正確答案, [三個錯誤選項], 中文字義] */
+const Q = [
+["The results of the latest study that Dr. Wu has conducted are in ___ with previous research.","accord",["debt","turn","reply"],"n. 一致；vi. 與……一致"],
+["Nothing can ___ the fact that children's education and welfare are our responsibility, no matter how busy we are.","alter",["borrow","attend","reward"],"vt. vi. 改變"],
+["Frank Lloyd Wright was one of the best-known ___. He designed more than 1,000 structures over 70 years.","architects",["dentists","pilots","tailors"],"n. 建築師"],
+["The Sydney Opera House was seen as a landmark work of 20th-century ___, admired by visitors from all over the world.","architecture",["agriculture","tradition","competition"],"n. 建築（學）；建築風格"],
+["It still remains uncertain whether the nation has the ___ to develop nuclear weapons, even though experts have studied the case for years.","capability",["shortage","audience","pressure"],"n. 能力"],
+["The early stage of my career was ___ by feelings of confusion and lack of awareness.","characterized",["celebrated","advertised","fascinated"],"vt. 具有……的特徵"],
+["___ theory attempts to explain human behaviors by understanding their thought processes.","Cognitive",["Cosmetic","Cheerful","Careless"],"adj. 認知的"],
+["The British Empire was once the largest ___ power, ruling over four hundred million people across several continents.","colonial",["colorful","comic","gentle"],"adj. 殖民的"],
+["According to the survey results, 48% of company employees in Tokyo ___ to work by train or subway every day.","commute",["compete","consume","contact"],"vi. 通勤"],
+["In Taiwan, an all-pass ticket allows ___ to take the MRT at a discounted price, which saves them a lot of money each month.","commuters",["inventors","lawyers","reporters"],"n. 通勤者"],
+["The fifty-year-old father had been laid off, and he tried to ___ it from his family so they wouldn't worry about him.","conceal",["prefer","borrow","examine"],"vt. 隱藏；隱瞞"],
+["A company ___ an experiment to see whether weather could influence people's behaviors.","conducted",["consisted","contacted","convinced"],"vt. 實施；引導"],
+["Multinational corporations must ___ with the business laws of each country they operate in, or they may face heavy fines.","conform",["confirm","confuse","connect"],"vi. 遵從"],
+["To reduce energy ___, please turn off lights or appliances when you are not using them.","consumption",["permission","competition","definition"],"n. 消耗；消費"],
+["The flu, a highly ___ disease, causes symptoms that include fever, coughing, and a runny nose.","contagious",["courageous","curious","cautious"],"adj.（疾病）傳染的"],
+["Factories that dump waste into the river will ___ the drinking water supply of the nearby villages if no one stops them.","contaminate",["decorate","illustrate","imitate"],"vt. 汙染"],
+["The abandoned house was transformed into a center for displaying ___ art.","contemporary",["temperate","tempting","tropical"],"adj. 當代的"],
+["A number of ___ techniques can help the industry transform plastic waste into useful products.","conversion",["conversation","conclusion","convention"],"n. 轉換；改變信仰"],
+["The historic train station was ___ into a popular restaurant which even attracted many international tourists.","converted",["convinced","conducted","contained"],"vt. 轉換；改裝"],
+["Zack has a deep ___ that he can accomplish his goal by making an all-out effort.","conviction",["convention","addiction","fiction"],"n. 堅定的信念；定罪"],
+["Many ___ leaders met with the new president to discuss how to end the strike.","corporate",["competitive","careless","crowded"],"adj.（大）公司的"],
+["The survey indicates that most college graduates in South Korea dream of working for big ___.","corporations",["museums","charities","farms"],"n. 大公司；集團公司"],
+["The painter usually uses oil paint to ___ urban scenes of her country, showing the busy streets and tall buildings.","depict",["deprive","derive","deny"],"vt. 描繪；描述"],
+["It is the tasty cuisine and breathtaking scenery that make the city a popular holiday ___.","destination",["decoration","situation","distance"],"n. 目的地；終點"],
+["It is illegal for employers to ___ on the basis of gender, age, race, or religion when they hire new workers.","discriminate",["dominate","illustrate","decorate"],"vi. 歧視；辨別"],
+["The report shows that widespread ___ against older workers still exists in the job market.","discrimination",["destination","decoration","donation"],"n. 歧視；辨別"],
+["The audience can hardly draw a ___ between reality and fantasy when watching the film.","distinction",["distance","direction","discussion"],"n. 區別；優秀"],
+["It was with her ___ voice and stunning beauty that the girl impressed many judges.","distinctive",["distant","disappointed","defensive"],"adj. 獨特的"],
+["If you want to apply for this job position, please prepare the ___ listed below and send them to our office.","documents",["decorations","dormitories","dictionaries"],"n. 文件"],
+["My sister prefers a simple classic style to an ___ one. That's why she chose this plain dress.","elaborate",["elementary","emotional","ancient"],"adj. 複雜的；精巧的"],
+["Ian spends eight hours practicing the piano every day. His diligence has ___ our expectations.","exceeded",["excused","exchanged","excited"],"vt. 超越"],
+["Doctors warn that ___ smoking and addiction to drinking pose threats to people's health.","excessive",["exclusive","expensive","expressive"],"adj. 過多的；過度的"],
+["The criminal convicted and sentenced to death last year was ___ this morning.","executed",["excused","excluded","exhausted"],"vt. 處決；實施"],
+["The team responsible for the ___ of the production plan confronted a lot of challenges.","execution",["expedition","excursion","exception"],"n. 處決；實施"],
+["Several senior ___ donated their salaries to local charities and international relief operations.","executives",["explorers","examiners","tutors"],"n. 行政主管"],
+["Many citizens in Kaohsiung embrace the plan for an ___ of the light railway line.","extension",["extinction","expression","exception"],"n. 延伸；分機"],
+["Wildfires, one of the most common natural disasters, have caused ___ damage in rural areas of the country.","extensive",["extinct","exclusive","expressive"],"adj. 廣大的；大量的"],
+["This cream is for ___ use only. In addition, parents must keep it out of children's reach.","external",["eternal","essential","emotional"],"adj. 外部的"],
+["It is ___ that a boy can compose music for animations at the age of five.","extraordinary",["ordinary","ancient","unfortunate"],"adj. 非凡的；令人驚奇的"],
+["Eating more foods that are high in ___ content helps maintain a healthy weight and prevent certain diseases.","fiber",["fever","fabric","furniture"],"n. 纖維"],
+["The HR team is looking for a conference room that can ___ 500 people to hold an annual meeting.","accommodate",["accompany","accumulate","accelerate"],"vt. 容納"],
+["Backpackers must search for a lot of information, such as flights and hotel ___.","accommodations",["accomplishments","accusations","acquaintances"],"n. 住宿"],
+["The report ___ the impact of early exposure to mobile devices on children.","assessed",["assisted","assured","assigned"],"vt. 評估"],
+["Smoking in certain places, such as indoor public areas and medical institutions, is ___ in Taiwan.","banned",["blamed","bothered","borrowed"],"vt. 禁止"],
+["On ___ of the entire class, Jane wrote her teacher a letter to express their gratitude for her devotion.","behalf",["behavior","belief","behind"],"n. 代表 (on ~ of sb.)"],
+["The Central Weather ___ says that the number of typhoons this year is expected to be below normal.","Bureau",["Burden","Bargain","Budget"],"n. 局處；辦事處"],
+["The public frequently complain about having to deal with unnecessary ___ and call for its reform.","bureaucracy",["democracy","technology","pharmacy"],"n. 官僚（體系）"],
+["Richard attended the wedding ___ at the cathedral and congratulated his best friend on the big day.","ceremony",["celebrity","century","ceiling"],"n. 典禮；儀式"],
+["The toxic chemical waste dump is an ___ disaster, having caused the deaths of 17 people over the past year.","ecological",["economical","technological","psychological"],"adj. 生態（學）的"],
+["Gina achieved her goal of studying ___ at the university. Saving endangered species is her ambition.","ecology",["economy","emergency","energy"],"n. 生態（學）"],
+["The cathedral, ___ in the 19th century, was used as a temporary hospital for injured soldiers during World War II.","erected",["elected","ejected","erased"],"vt. 建立；adj. 直立的"],
+["My father is always sending me on ___. Grocery shopping and laundry are on the list.","errands",["errors","arrows","earnings"],"n. 差事；跑腿"],
+["A firefighter rushed into a burning house to rescue a baby. He was honored for his ___ bravery.","exceptional",["emotional","essential","occasional"],"adj. 卓越的；例外的"],
+["My grandmother bought some cotton and silk ___ to make me a dress as my Christmas gift.","fabrics",["factors","fashions","fractions"],"n. 布料；結構"],
+["These two chess players couldn't make up their minds who would go first, so they ___ a coin to decide.","flipped",["flooded","floated","flattered"],"vt. （用手指）輕拋"],
+["Ivy had trouble removing ___ of glass from her thumb, so she consulted a doctor without delay.","fragments",["fountains","frames","frontiers"],"n. 小碎片"],
+["People can improve their communication skills and increase their confidence by engaging in interactive social ___.","gatherings",["gardens","gestures","gadgets"],"n. 聚會"],
+["My boss ___ my request for an advance on my salary because I had an emergency at home.","granted",["grabbed","greeted","grumbled"],"vt. 同意；承認；撥款"],
+["The president promised that preserving the cultural ___ of the country would be his top priority.","heritage",["hostage","hesitation","harvest"],"n.（文化／傳統／建築）遺產"],
+["This skin care advertisement ___ the benefits of using the product, which is appealing.","highlights",["hesitates","hatches","harvests"],"vt. 強調；標記"],
+["Many college students are criticized for being ___ to the public agenda, only caring for their self-interest.","indifferent",["independent","innocent","indirect"],"adj. 不感興趣的；中等的"],
+["Claire enjoys watching classic movies which were left open to ___ and the contemplation of all the possibilities.","interpretation",["interruption","interaction","intention"],"n. 詮釋；演繹"],
+["Bill used critical thinking to analyze multiple ___ of meaning in a play of Shakespeare.","layers",["lawyers","ladders","lectures"],"n.（分）層"],
+["The tourists can sit on the ___ rocks over there and take a rest after the long hike.","massive",["messy","tender","mature"],"adj. 巨大的；大量的"],
+["Angie has been devoting herself to practicing. Hence, she easily defeated her ___ in the swim competition.","opponent",["component","opportunity","ornament"],"n. 對手"],
+["Regardless of the strong ___, the government still passed the new law that affects many low-income families.","opposition",["operation","position","proposal"],"n. 反對"],
+["The music festival held in Japan was an international event with more than five thousand ___.","participants",["particles","partners","particulars"],"n. 參與者"],
+["It's hard for me to ___ the differences between these small plants.","perceive",["receive","deceive","conceive"],"vt. 察覺；視為"],
+["To promote a healthier lifestyle, we have to change the public's ___ of diet and exercise.","perception",["reception","exception","deception"],"n. 觀念；感知"],
+["Ethan has ___ the concert tickets as a birthday gift for his girlfriend.","purchased",["purified","pursued","punished"],"vt. 購買"],
+["Don't walk alone! Lately, there has been a ___ of robberies in this area.","series",["species","surface","sector"],"n. 系列"],
+["The long drought has led to a water ___ in the reservoirs in the southern sector of the country.","shortage",["shortcut","shelter","shadow"],"n. 缺乏"],
+["Dr. Yang is a ___ in analyzing evidence from crime scenes, so the police often ask for her help.","specialist",["speaker","spectator","specimen"],"n. 專家"],
+["When I was in medical school, I chose to ___ in heart diseases because my grandfather suffered from one.","specialize",["socialize","specify","speculate"],"vi. 專攻"],
+["Ms. Lin is a lawyer and her ___ is divorce law.","specialty",["specimen","society","souvenir"],"n. 專長；專業"],
+["A ___ graph may help your director to understand the sales numbers more easily.","statistical",["stationary","strategic","artistic"],"adj. 統計（學）的"],
+["The Smith family ___ out into the forest and found a breathtaking waterfall.","ventured",["vanished","volunteered","valued"],"vi. 冒險"],
+["Everyone can search for complete ticket information ___ our website, even at midnight.","via",["beyond","except","despite"],"prep. 通過；透由"],
+["The goal of this marketing plan is to increase ___ of our channel within six months.","viewers",["vendors","voters","volunteers"],"n. 觀眾；觀賞者"],
+["There is ___ support for the new mayor's policies, especially among young people.","widespread",["wireless","wooden","willing"],"adj. 廣泛的；普遍的"],
+["The number of people ___ with the deadly disease has reached a record high.","infected",["inspected","informed","insisted"],"vt. 傳染（疾病／情感）"],
+["The company will ___ a new project aiming to enhance its annual income.","initiate",["imitate","irritate","hesitate"],"vt. 開始"],
+["Manny used to be very passive in relationships, but he has learned to show more ___ now.","initiative",["initial","intuition","instinct"],"n. 主動性；新措施"],
+["How much the world has changed recently! The speed of technological ___ has amazed us.","innovation",["imagination","irritation","innocence"],"n. 創新"],
+["An ___ system of speed cameras was designed to encourage drivers to drive under the speed limit.","innovative",["innocent","informative","inactive"],"adj. 創新的"],
+["The economic research ___ published a report indicating the latest stock market trends.","institute",["instrument","instinct","insect"],"n. 學院；機構"],
+["Many children and teenagers have no choice but to live in foster families or ___.","institutions",["instructions","inventions","instruments"],"n. 機構；制度"],
+["Christina tried to ___ having a room of her own by explaining to her parents that she needed a quiet place to study.","justify",["classify","qualify","modify"],"vt. 證明……合理"],
+["To help relieve the blood shortage, the prime minister donated blood and encouraged the citizens to do ___.","likewise",["likely","likeness","unlike"],"adv. 同樣地"],
+["Whales, evolving from land-living ___, breathe air regularly but stay underwater for long periods of time.","mammals",["magnets","minerals","metals"],"n. 哺乳動物"],
+["The diversity of ___ life provides an important source of food for the ecosystem.","marine",["mature","mental","minimal"],"adj. 海洋的"],
+["Do you know where I can buy a nice ___ at a discounted price? My old one is too hard to sleep on.","mattress",["mansion","mustard","mixture"],"n. 床墊"],
+["My mother ___ the family recipe for apple pie, making the pie taste better than ever.","modified",["multiplied","magnified","notified"],"vt. 修改"],
+["___, the new staff member had a good performance, despite a few minor mistakes pointed out by her supervisor.","Overall",["Overseas","Overnight","Overhead"],"adv. 整體而言"],
+["Strong sunlight can ___ the thin curtains and wake us up early in the morning.","penetrate",["participate","demonstrate","concentrate"],"vt. 穿透"],
+["Taylor is a talented songwriter and ___. Tickets for his concert were sold out in an hour.","performer",["professor","passenger","prisoner"],"n. 表演者"],
+["Despite the interview becoming awkward, the reporter ___ with her questioning until she got a clear answer.","persisted",["permitted","persuaded","perished"],"vi. 堅持"],
+["The students decided to vote for the theme of the school dance because they had different ___ for it.","preferences",["references","prejudices","pressures"],"n. 偏愛"],
+["The ___ of the artificial intelligence industry blooming are fairly secure.","prospects",["protests","properties","proverbs"],"n. 前景"],
+["The travel guides say that the ___ are must-see tourist spots when you travel to Egypt.","pyramids",["pirates","puzzles","passports"],"n. 金字塔"]
+];
+
+/* ====== 遊戲邏輯 ====== */
+const $ = id => document.getElementById(id);
+let mode='acc', queue=[], cur=null, optsData=[], correct=0, wrong=0, streak=0, need=20, answered=false, lastIdx=-1, total=0;
+
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+
+function startGame(){
+  mode=document.querySelector('input[name=mode]:checked').value;
+  queue=[];correct=0;wrong=0;streak=0;need=20;total=0;lastIdx=-1;
+  $('start').classList.add('hidden');$('win').classList.add('hidden');$('game').classList.remove('hidden');
+  nextQ();
+}
+
+function nextQ(){
+  if(!queue.length){
+    queue=shuffle(Q.map((_,i)=>i));
+    if(queue[0]===lastIdx && queue.length>1){[queue[0],queue[1]]=[queue[1],queue[0]];}
+  }
+  lastIdx=queue.shift();
+  cur=Q[lastIdx];answered=false;
+  $('sentence').innerHTML=cur[0].replace('___','<span class="blank" id="blank">＿＿＿＿＿＿</span>');
+  optsData=shuffle([{t:cur[1],ok:true},...cur[2].map(t=>({t,ok:false}))]);
+  const box=$('opts');box.innerHTML='';
+  optsData.forEach((o,i)=>{
+    const b=document.createElement('button');
+    b.className='opt';b.textContent=(i+1)+'. '+o.t;
+    b.onclick=()=>choose(i);
+    box.appendChild(b);
+  });
+  $('fb').classList.add('hidden');$('btnNext').classList.add('hidden');
+  updateStatus();
+}
+
+function updateStatus(){
+  if(mode==='acc'){
+    $('stLeft').textContent=`✅ 已答對 ${correct} / 需要 ${need} 題`;
+    $('stRight').textContent=`❌ 答錯 ${wrong} 題（還需答對 ${Math.max(0,need-correct)} 題）`;
+    $('bar').style.width=Math.min(100,correct/need*100)+'%';
+  }else{
+    $('stLeft').textContent=`🔥 連續答對 ${streak} / 20 題`;
+    $('stRight').textContent=`❌ 答錯 ${wrong} 題｜已作答 ${total} 題`;
+    $('bar').style.width=Math.min(100,streak/20*100)+'%';
+  }
+}
+
+function choose(i){
+  if(answered) return;
+  answered=true;total++;
+  const btns=[...document.querySelectorAll('.opt')];
+  btns.forEach((b,k)=>{b.disabled=true;if(optsData[k].ok)b.classList.add('correct');});
+  const ok=optsData[i].ok;
+  const blank=$('blank');blank.textContent=cur[1];
+  const full=cur[0].replace('___',`<b style="color:#059669">${cur[1]}</b>`);
+  const fb=$('fb');fb.classList.remove('hidden');
+  let msg;
+  if(ok){
+    correct++;streak++;blank.classList.add('ok');
+    msg='<b>🎉 答對了！</b>';
+    celebrate();
+  }else{
+    wrong++;streak=0;btns[i].classList.add('wrong');blank.classList.add('bad');
+    if(mode==='acc'){need+=2;msg=`<b>😢 答錯了！</b>過關門檻增加 2 題，現在需要累積答對 <b>${need}</b> 題。`;}
+    else msg='<b>😢 答錯了！</b>連續答對紀錄歸零，要重新連續答對 20 題喔。';
+  }
+  fb.className='fb '+(ok?'ok':'bad');
+  fb.innerHTML=`${msg}<br>正解：<b>${cur[1]}</b>　${cur[3]}<div class="en">${full}</div>`;
+  updateStatus();
+  const passed = mode==='acc' ? correct>=need : streak>=20;
+  const nb=$('btnNext');nb.classList.remove('hidden');
+  if(passed){
+    nb.textContent='查看結果 🏆';nb.dataset.win='1';
+    setTimeout(showWin,1600);
+  }else{nb.textContent='下一題 ➜';nb.dataset.win='';}
+}
+
+function showWin(){
+  if($('game').classList.contains('hidden'))return;
+  $('game').classList.add('hidden');$('win').classList.remove('hidden');
+  const acc=Math.round(correct/total*100);
+  $('winInfo').innerHTML=`模式：${mode==='acc'?'累積模式':'連續模式'}<br>總作答 ${total} 題，答對 ${correct} 題，答錯 ${wrong} 題<br>正確率 ${acc}%`;
+  let n=0;const t=setInterval(()=>{burst(Math.random()*innerWidth,Math.random()*innerHeight*0.6+40);if(++n>14)clearInterval(t);},300);
+}
+
+$('btnStart').onclick=startGame;
+$('btnAgain').onclick=()=>{$('win').classList.add('hidden');$('start').classList.remove('hidden');};
+$('btnNext').onclick=()=>{ if($('btnNext').dataset.win==='1')showWin(); else nextQ(); };
+document.addEventListener('keydown',e=>{
+  if($('game').classList.contains('hidden'))return;
+  if(!answered && e.key>='1'&&e.key<='4'){choose(+e.key-1);}
+  else if(answered && e.key==='Enter'){$('btnNext').click();}
+});
+
+/* ====== 煙火 ====== */
+const cv=$('fx'),ctx=cv.getContext('2d');let parts=[],running=false;
+function resize(){cv.width=innerWidth;cv.height=innerHeight;}
+addEventListener('resize',resize);resize();
+function burst(x,y){
+  const hue=Math.random()*360,n=60;
+  for(let i=0;i<n;i++){
+    const a=Math.PI*2*i/n,s=2+Math.random()*4.5;
+    parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,h:hue+Math.random()*40});
+  }
+  if(!running){running=true;requestAnimationFrame(loop);}
+}
+function celebrate(){
+  for(let i=0;i<3;i++)setTimeout(()=>burst(innerWidth*(0.2+Math.random()*0.6),innerHeight*(0.15+Math.random()*0.35)),i*220);
+}
+function loop(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  parts=parts.filter(p=>p.life>0);
+  for(const p of parts){
+    p.x+=p.vx;p.y+=p.vy;p.vy+=0.06;p.vx*=0.985;p.life-=0.014;
+    ctx.globalAlpha=Math.max(0,p.life);
+    ctx.fillStyle=`hsl(${p.h},100%,60%)`;
+    ctx.beginPath();ctx.arc(p.x,p.y,2.6,0,6.283);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  if(parts.length)requestAnimationFrame(loop);else running=false;
+}
+</script>
+</body>
+</html>
